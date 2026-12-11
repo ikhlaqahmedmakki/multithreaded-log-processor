@@ -1,0 +1,7 @@
+﻿--- Single-Threaded Mode ---
+[Single-Threaded] INFO: 3500123, WARN: 1000456, ERROR: 499421
+Time taken: 485.2 ms
+
+--- Multi-Threaded Mode ---
+[Multi-Threaded (8 threads)] INFO: 3500123, WARN: 1000456, ERROR: 499421
+Time taken: 125.6 ms
