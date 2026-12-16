@@ -19,21 +19,45 @@ struct LogCounts {
     }
 };
 
-// Function to parse a chunk of lines or stream
-LogCounts parse_chunk(const std::string& filepath, std::streampos start_pos, std::streampos end_pos) {
+// Function to parse a chunk of lines or stream with strict boundary alignment
+LogCounts parse_chunk(const std::string& filepath, std::streampos start_pos, std::streampos end_pos, std::streampos file_size) {
     LogCounts counts;
     std::ifstream file(filepath, std::ios::binary);
     if (!file.is_open()) return counts;
 
-    file.seekg(start_pos);
-    std::string line;
-
-    // If not at the very beginning of the file and start_pos > 0, 
-    // the previous thread ended with a partial line, so skip until the next newline.
+    // Align start_pos to the beginning of a line
     if (start_pos > 0) {
-        std::getline(file, line); 
+        file.seekg(start_pos);
+        char ch;
+        // If we are not at the very beginning, advance until we pass a newline
+        // so this thread processes a full line starting right after that newline.
+        while (file.get(ch)) {
+            if (ch == '\n') {
+                break;
+            }
+        }
+        start_pos = file.tellg();
     }
 
+    // Align end_pos to the end of a line (unless it reaches file_size)
+    if (end_pos < file_size) {
+        file.seekg(end_pos);
+        char ch;
+        // Read until the next newline so this chunk includes the complete line
+        while (file.get(ch)) {
+            end_pos = file.tellg();
+            if (ch == '\n') {
+                break;
+            }
+        }
+    }
+
+    if (start_pos >= file_size || start_pos >= end_pos) {
+        return counts;
+    }
+
+    file.seekg(start_pos);
+    std::string line;
     while (file.tellg() != -1 && file.tellg() <= end_pos) {
         if (!std::getline(file, line)) break;
 
@@ -44,6 +68,8 @@ LogCounts parse_chunk(const std::string& filepath, std::streampos start_pos, std
         } else if (line.find("ERROR") != std::string::npos) {
             counts.error++;
         }
+        
+        if (file.tellg() == -1) break;
     }
 
     return counts;
@@ -90,7 +116,7 @@ LogCounts run_multi_threaded(const std::string& filepath, int num_threads) {
         std::streampos end_pos = (i == num_threads - 1) ? file_size : (i + 1) * chunk_size;
 
         threads.emplace_back([=, &results]() {
-            results[i] = parse_chunk(filepath, start_pos, end_pos);
+            results[i] = parse_chunk(filepath, start_pos, end_pos, file_size);
         });
     }
 
